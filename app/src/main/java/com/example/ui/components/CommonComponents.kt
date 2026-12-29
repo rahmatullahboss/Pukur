@@ -30,18 +30,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.ui.theme.EmergencyOnContainerDark
+import com.example.ui.theme.EmergencyOnContainerLight
 import com.example.ui.theme.EmergencyRed
 import com.example.ui.theme.EmergencyRedContainer
+import com.example.ui.theme.EmergencyRedContainerDark
+import com.example.ui.theme.EmergencyRedDark
 import com.example.ui.theme.SafeGreen
 import com.example.ui.theme.SafeGreenContainer
+import com.example.ui.theme.SafeGreenContainerDark
+import com.example.ui.theme.SafeGreenDark
+import com.example.ui.theme.SafeGreenOnContainerDark
+import com.example.ui.theme.SafeGreenOnContainerLight
+import com.example.ui.theme.WarningOnContainerDark
+import com.example.ui.theme.WarningOnContainerLight
 import com.example.ui.theme.WarningOrange
 import com.example.ui.theme.WarningOrangeContainer
+import com.example.ui.theme.WarningOrangeContainerDark
+import com.example.ui.theme.WarningOrangeDark
 
 @Composable
 fun AsyncDrawableBanner(
@@ -126,28 +139,34 @@ fun AlertBanner(
     modifier: Modifier = Modifier,
     title: String? = null
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val bg: Color
     val accent: Color
+    val textColor: Color
     val icon: ImageVector
     when (severity) {
         "EMERGENCY" -> {
-            bg = EmergencyRedContainer
-            accent = EmergencyRed
+            bg = if (isDark) EmergencyRedContainerDark else EmergencyRedContainer
+            accent = if (isDark) EmergencyRedDark else EmergencyRed
+            textColor = if (isDark) EmergencyOnContainerDark else EmergencyOnContainerLight
             icon = Icons.Rounded.ErrorOutline
         }
         "WARNING" -> {
-            bg = WarningOrangeContainer
-            accent = WarningOrange
+            bg = if (isDark) WarningOrangeContainerDark else WarningOrangeContainer
+            accent = if (isDark) WarningOrangeDark else WarningOrange
+            textColor = if (isDark) WarningOnContainerDark else WarningOnContainerLight
             icon = Icons.Rounded.WarningAmber
         }
         "SAFE" -> {
-            bg = SafeGreenContainer
-            accent = SafeGreen
+            bg = if (isDark) SafeGreenContainerDark else SafeGreenContainer
+            accent = if (isDark) SafeGreenDark else SafeGreen
+            textColor = if (isDark) SafeGreenOnContainerDark else SafeGreenOnContainerLight
             icon = Icons.Rounded.Info
         }
         else -> {
             bg = MaterialTheme.colorScheme.secondaryContainer
             accent = MaterialTheme.colorScheme.secondary
+            textColor = MaterialTheme.colorScheme.onSecondaryContainer
             icon = Icons.Rounded.Info
         }
     }
@@ -155,7 +174,7 @@ fun AlertBanner(
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = bg),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
         shape = RoundedCornerShape(16.dp)
     ) {
         Row(
@@ -183,7 +202,7 @@ fun AlertBanner(
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = textColor
                 )
             }
         }
@@ -192,15 +211,25 @@ fun AlertBanner(
 
 @Composable
 fun RiskBadge(labelBn: String) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val (bg, fg) = when {
-        labelBn.contains("জরুরি") || labelBn.contains("উচ্চ") -> EmergencyRedContainer to EmergencyRed
-        labelBn.contains("মাঝারি") || labelBn.contains("সতর্ক") -> WarningOrangeContainer to WarningOrange
-        else -> SafeGreenContainer to SafeGreen
+        labelBn.contains("জরুরি") || labelBn.contains("উচ্চ") -> {
+            if (isDark) EmergencyRedContainerDark to EmergencyRedDark
+            else EmergencyRedContainer to EmergencyRed
+        }
+        labelBn.contains("মাঝারি") || labelBn.contains("সতর্ক") -> {
+            if (isDark) WarningOrangeContainerDark to WarningOrangeDark
+            else WarningOrangeContainer to WarningOrange
+        }
+        else -> {
+            if (isDark) SafeGreenContainerDark to SafeGreenDark
+            else SafeGreenContainer to SafeGreen
+        }
     }
     Surface(
         color = bg,
         shape = RoundedCornerShape(50.dp),
-        border = BorderStroke(1.dp, fg.copy(alpha = 0.35f))
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.4f))
     ) {
         Text(
             text = labelBn,

@@ -53,8 +53,16 @@
 -keep class com.example.data.remote.** { *; }
 -keep class com.example.domain.** { *; }
 
-# Play Services Location
+# Play Services Location & Auth
 -dontwarn com.google.android.gms.**
+
+# Jetpack Credential Manager & Google Sign-In (required for R8 release builds)
+-keep class androidx.credentials.** { *; }
+-keep interface androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class com.google.android.gms.auth.** { *; }
+-dontwarn androidx.credentials.**
+-dontwarn com.google.android.libraries.identity.googleid.**
 
 # Keep Gson annotations if pulled transitively
 -dontwarn com.google.gson.**

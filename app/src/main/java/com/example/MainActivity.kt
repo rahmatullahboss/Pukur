@@ -72,8 +72,6 @@ import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.SettingsDialog
 import com.example.ui.screens.SosScreen
 import com.example.ui.screens.ToolsScreen
-import com.example.ui.theme.EmergencyRed
-import com.example.ui.theme.EmergencyRedContainer
 import com.example.ui.theme.PukurBondhuTheme
 import kotlinx.coroutines.launch
 
@@ -332,11 +330,11 @@ private fun PukurBondhuMainApp(viewModel: MainViewModel) {
                         },
                         colors = if (tab.isEmergency) {
                             NavigationBarItemDefaults.colors(
-                                selectedIconColor = EmergencyRed,
-                                selectedTextColor = EmergencyRed,
-                                indicatorColor = EmergencyRedContainer,
-                                unselectedIconColor = EmergencyRed.copy(alpha = 0.78f),
-                                unselectedTextColor = EmergencyRed.copy(alpha = 0.78f)
+                                selectedIconColor = MaterialTheme.colorScheme.error,
+                                selectedTextColor = MaterialTheme.colorScheme.error,
+                                indicatorColor = MaterialTheme.colorScheme.errorContainer,
+                                unselectedIconColor = MaterialTheme.colorScheme.error.copy(alpha = 0.78f),
+                                unselectedTextColor = MaterialTheme.colorScheme.error.copy(alpha = 0.78f)
                             )
                         } else {
                             NavigationBarItemDefaults.colors(

@@ -580,8 +580,8 @@ fun HomeScreen(
                 QuickActionCard(
                     label = "জরুরি SOS",
                     icon = Icons.Rounded.Emergency,
-                    containerColor = Color(0xFFFFE5E5),
-                    contentColor = EmergencyRed,
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.error,
                     onClick = onOpenSos,
                     modifier = Modifier.weight(1f)
                 )

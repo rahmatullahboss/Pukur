@@ -18,6 +18,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -214,12 +215,12 @@ private fun WelcomeAuthStep(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var googleLaunching by remember { mutableStateOf(false) }
+    var googleVerifying by remember { mutableStateOf(false) }
 
     val startGoogleSignIn: () -> Unit = {
         val activity = context.findActivity()
         val serverClientId = runCatching {
-            val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-            if (resId != 0) context.getString(resId) else ""
+            context.getString(R.string.default_web_client_id)
         }.getOrDefault("")
 
         if (activity == null) {
@@ -228,6 +229,7 @@ private fun WelcomeAuthStep(
             onGoogleError("Google লগইন কনফিগারেশন পাওয়া যায়নি। আপাতত 'অফলাইনে শুরু করুন (Guest)' বেছে নিন।")
         } else {
             googleLaunching = true
+            googleVerifying = false
             scope.launch {
                 try {
                     val credentialManager = CredentialManager.create(activity)
@@ -244,6 +246,7 @@ private fun WelcomeAuthStep(
                         cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
                     ) {
                         val googleCred = GoogleIdTokenCredential.createFrom(cred.data)
+                        googleVerifying = true
                         onGoogleSignIn(
                             googleCred.idToken,
                             googleCred.displayName.orEmpty(),
@@ -252,6 +255,8 @@ private fun WelcomeAuthStep(
                     } else {
                         onGoogleError("Google অ্যাকাউন্ট থেকে সঠিক তথ্য পাওয়া যায়নি। আবার চেষ্টা করুন।")
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: GetCredentialCancellationException) {
                     // User dismissed Google account picker — stay calm with no error banner
                 } catch (_: NoCredentialException) {
@@ -260,6 +265,8 @@ private fun WelcomeAuthStep(
                     onGoogleError("Google সাইন-ইন টোকেন যাচাই করা যায়নি। আবার চেষ্টা করুন।")
                 } catch (_: GetCredentialException) {
                     onGoogleError("Google লগইন সম্পন্ন হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন অথবা অফলাইনে শুরু করুন।")
+                } catch (_: Exception) {
+                    onGoogleError("Google লগইন চালু করতে সমস্যা হয়েছে। আবার চেষ্টা করুন অথবা অফলাইনে শুরু করুন।")
                 } finally {
                     googleLaunching = false
                 }
@@ -268,6 +275,7 @@ private fun WelcomeAuthStep(
     }
 
     val isBusy = authState is AuthUiState.Loading || googleLaunching
+    val isGoogleBusy = googleLaunching || (googleVerifying && authState is AuthUiState.Loading)
 
     BackHandler(enabled = showAccountForm) {
         onToggleAccountForm(false)
@@ -346,7 +354,11 @@ private fun WelcomeAuthStep(
             }
 
             if (authState is AuthUiState.Error) {
-                AlertBanner(message = authState.messageBn, severity = "WARNING")
+                AlertBanner(
+                    title = "লগইন সম্পন্ন হয়নি",
+                    message = authState.messageBn,
+                    severity = "WARNING"
+                )
             }
 
             // Continue with Google button
@@ -369,7 +381,7 @@ private fun WelcomeAuthStep(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    if (googleLaunching) {
+                    if (isGoogleBusy) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
                             strokeWidth = 2.dp
@@ -378,7 +390,8 @@ private fun WelcomeAuthStep(
                         Text(
                             text = "Google অ্যাকাউন্ট যাচাই হচ্ছে...",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     } else {
                         Surface(
@@ -518,7 +531,11 @@ private fun WelcomeAuthStep(
                     )
 
                     if (authState is AuthUiState.Error) {
-                        AlertBanner(message = authState.messageBn, severity = "EMERGENCY")
+                        AlertBanner(
+                            title = "লগইন সম্পন্ন হয়নি",
+                            message = authState.messageBn,
+                            severity = "EMERGENCY"
+                        )
                     }
 
                     Button(
@@ -549,7 +566,16 @@ private fun WelcomeAuthStep(
                             .fillMaxWidth()
                             .height(48.dp)
                     ) {
-                        Text("Google-এর সাথে চালিয়ে যান")
+                        if (isGoogleBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Google অ্যাকাউন্ট যাচাই হচ্ছে...")
+                        } else {
+                            Text("Google-এর সাথে চালিয়ে যান")
+                        }
                     }
                 }
             }

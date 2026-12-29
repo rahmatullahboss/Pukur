@@ -160,12 +160,12 @@ fun SosScreen(
                             modifier = Modifier.weight(1f)
                         )
                         Surface(
-                            color = EmergencyRedContainer,
+                            color = MaterialTheme.colorScheme.errorContainer,
                             shape = RoundedCornerShape(50.dp)
                         ) {
                             Text(
                                 text = pb.urgencyBn,
-                                color = EmergencyRed,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -234,7 +234,7 @@ fun SosScreen(
                     Spacer(Modifier.height(8.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = EmergencyRedContainer,
+                        color = MaterialTheme.colorScheme.errorContainer,
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
@@ -242,13 +242,13 @@ fun SosScreen(
                                 text = "যা কখনোই করবেন না:",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = EmergencyRed
+                                color = MaterialTheme.colorScheme.error
                             )
                             pb.dontsBn.forEach { d ->
                                 Text(
                                     text = "✕ $d",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                             }
                         }

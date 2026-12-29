@@ -373,7 +373,7 @@ fun AiDoctorScreen(
                                 Spacer(Modifier.height(10.dp))
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
-                                    color = EmergencyRedContainer,
+                                    color = MaterialTheme.colorScheme.errorContainer,
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
@@ -381,10 +381,14 @@ fun AiDoctorScreen(
                                             text = "কী করা যাবে না:",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = EmergencyRed
+                                            color = MaterialTheme.colorScheme.error
                                         )
                                         res.dontsBn.forEach { d ->
-                                            Text(text = "✕ $d", style = MaterialTheme.typography.bodySmall)
+                                            Text(
+                                                text = "✕ $d",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onErrorContainer
+                                            )
                                         }
                                     }
                                 }

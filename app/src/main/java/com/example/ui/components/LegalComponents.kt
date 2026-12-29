@@ -27,18 +27,27 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.EmergencyRed
+import com.example.ui.theme.WarningOnContainerDark
+import com.example.ui.theme.WarningOnContainerLight
 import com.example.ui.theme.WarningOrange
 import com.example.ui.theme.WarningOrangeContainer
+import com.example.ui.theme.WarningOrangeContainerDark
+import com.example.ui.theme.WarningOrangeDark
 
 @Composable
 fun AiDisclaimerBanner(modifier: Modifier = Modifier) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val bg = if (isDark) WarningOrangeContainerDark else WarningOrangeContainer
+    val accent = if (isDark) WarningOrangeDark else WarningOrange
+    val textColor = if (isDark) WarningOnContainerDark else WarningOnContainerLight
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = WarningOrangeContainer,
+        color = bg,
         shape = RoundedCornerShape(14.dp)
     ) {
         Row(
@@ -48,7 +57,7 @@ fun AiDisclaimerBanner(modifier: Modifier = Modifier) {
             Icon(
                 imageVector = Icons.Rounded.WarningAmber,
                 contentDescription = null,
-                tint = WarningOrange,
+                tint = accent,
                 modifier = Modifier
                     .padding(top = 2.dp)
                     .size(20.dp)
@@ -57,7 +66,7 @@ fun AiDisclaimerBanner(modifier: Modifier = Modifier) {
             Text(
                 text = "AI পরামর্শ প্রাথমিক নির্দেশনার জন্য; গুরুতর সমস্যায় নিকটস্থ উপজেলা মৎস্য কর্মকর্তার পরামর্শ নিন।",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = textColor
             )
         }
     }
