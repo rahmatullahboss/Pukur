@@ -1,0 +1,6 @@
+{
+  "name": "পুকুরবন্ধু",
+  "description": "বাংলাদেশের নতুন চাষিদের জন্য অফলাইন-ফার্স্ট জিরো-ওয়েস্ট মাছ ও হাঁস চাষ সহায়ক অ্যাপ",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
