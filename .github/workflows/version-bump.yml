@@ -1,0 +1,101 @@
+name: Bump Version & Create Release Tag
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'New versionName (e.g. 2.1 or 2.1.0)'
+        required: true
+        type: string
+      version_code:
+        description: 'New versionCode (leave blank to auto-increment by +1)'
+        required: false
+        type: string
+        default: ''
+      whats_new_bn:
+        description: 'Optional Bengali release notes for Google Play (max 500 chars)'
+        required: false
+        type: string
+        default: ''
+      create_tag:
+        description: 'Create & push git tag v<version_name> (triggers release build)'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    name: Bump app version
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.RELEASE_PAT || github.token }}
+
+      - name: Bump versionName & versionCode in app/build.gradle.kts
+        id: bump
+        env:
+          INPUT_NAME: ${{ github.event.inputs.version_name }}
+          INPUT_CODE: ${{ github.event.inputs.version_code }}
+          INPUT_WHATS_NEW: ${{ github.event.inputs.whats_new_bn }}
+        run: |
+          if [[ ! "$INPUT_NAME" =~ ^[0-9]+(\.[0-9]+){1,2}(-[A-Za-z0-9.]+)?$ ]]; then
+            echo "::error::Invalid version_name: $INPUT_NAME (use format like 2.1 or 2.1.0)"
+            exit 1
+          fi
+
+          CURRENT_CODE=$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')
+          if [ -z "$CURRENT_CODE" ]; then
+            echo "::error::Could not detect current versionCode in app/build.gradle.kts"
+            exit 1
+          fi
+
+          if [ -z "$INPUT_CODE" ]; then
+            NEW_CODE=$((CURRENT_CODE + 1))
+          else
+            if [[ ! "$INPUT_CODE" =~ ^[0-9]+$ ]] || [ "$INPUT_CODE" -le "$CURRENT_CODE" ]; then
+              echo "::error::version_code must be an integer greater than current versionCode ($CURRENT_CODE)"
+              exit 1
+            fi
+            NEW_CODE="$INPUT_CODE"
+          fi
+
+          sed -i -E "s/(versionCode[[:space:]]*=[[:space:]]*)[0-9]+/\1${NEW_CODE}/" app/build.gradle.kts
+          sed -i -E "s/(versionName[[:space:]]*=[[:space:]]*\")[^\"]+(\")/\1${INPUT_NAME}\2/" app/build.gradle.kts
+
+          if [ -n "$INPUT_WHATS_NEW" ]; then
+            mkdir -p distribution/whatsnew
+            python3 -c 'import os; s = os.environ["INPUT_WHATS_NEW"].strip()[:500]; open("distribution/whatsnew/whatsnew-bn-BD", "w", encoding="utf-8").write(s + "\n")'
+          fi
+
+          echo "Bumped to versionName=$INPUT_NAME, versionCode=$NEW_CODE"
+          echo "new_name=$INPUT_NAME" >> "$GITHUB_OUTPUT"
+          echo "new_code=$NEW_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Commit, tag, and push
+        env:
+          CREATE_TAG: ${{ github.event.inputs.create_tag }}
+          NEW_NAME: ${{ steps.bump.outputs.new_name }}
+          NEW_CODE: ${{ steps.bump.outputs.new_code }}
+          HAS_RELEASE_PAT: ${{ secrets.RELEASE_PAT != '' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add app/build.gradle.kts distribution/whatsnew/whatsnew-bn-BD 2>/dev/null || git add app/build.gradle.kts
+          git commit -m "chore(release): bump version to v${NEW_NAME} (${NEW_CODE})"
+          git push
+
+          if [ "$CREATE_TAG" = "true" ]; then
+            TAG="v${NEW_NAME}"
+            git tag -a "$TAG" -m "Release ${TAG} (versionCode ${NEW_CODE})"
+            git push origin "$TAG"
+            if [ "$HAS_RELEASE_PAT" != "true" ]; then
+              echo "::notice::Tag ${TAG} pushed with default GITHUB_TOKEN. To auto-trigger Release workflow, either add secrets.RELEASE_PAT or run 'Android Release & Play Console Deploy' manually."
+            fi
+          fi

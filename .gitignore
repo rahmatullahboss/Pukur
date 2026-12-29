@@ -17,3 +17,6 @@ local.properties
 .env
 debug.keystore
 .android-preview/
+my-upload-key.jks
+keystore.b64
+play-service-account.json

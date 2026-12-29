@@ -1,0 +1,272 @@
+name: Android Release & Play Console Deploy
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      play_track:
+        description: 'Google Play track'
+        required: true
+        type: choice
+        default: internal
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+      release_status:
+        description: 'Google Play release status'
+        required: true
+        type: choice
+        default: completed
+        options:
+          - completed
+          - draft
+          - inProgress
+          - halted
+      upload_to_play:
+        description: 'Upload signed AAB to Google Play Console'
+        required: false
+        type: boolean
+        default: true
+      version_name_override:
+        description: 'Optional versionName override (e.g. 2.1)'
+        required: false
+        type: string
+        default: ''
+      version_code_override:
+        description: 'Optional versionCode override (integer, e.g. 3)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-play
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Signed AAB/APK, GitHub Release & Play Store
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    env:
+      PACKAGE_NAME: com.aistudio.pukurbondhu.bnqkrx
+      WORKER_BASE_URL: ${{ secrets.WORKER_BASE_URL }}
+      PLAY_TRACK: ${{ github.event.inputs.play_track || 'internal' }}
+      RELEASE_STATUS: ${{ github.event.inputs.release_status || 'completed' }}
+      UPLOAD_TO_PLAY: ${{ github.event.inputs.upload_to_play || 'true' }}
+      VERSION_NAME_OVERRIDE: ${{ github.event.inputs.version_name_override || '' }}
+      VERSION_CODE_OVERRIDE: ${{ github.event.inputs.version_code_override || '' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate release secrets
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$RELEASE_KEYSTORE_BASE64" ] && missing="$missing RELEASE_KEYSTORE_BASE64"
+          [ -z "$STORE_PASSWORD" ] && missing="$missing STORE_PASSWORD"
+          [ -z "$KEY_PASSWORD" ] && missing="$missing KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Secrets for release signing:$missing"
+            echo "See docs/GITHUB_ACTIONS_SETUP.md for exact setup instructions."
+            exit 1
+          fi
+
+      - name: Resolve versionName and versionCode
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          CURRENT_CODE=$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')
+          CURRENT_NAME=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)"/\1/')
+
+          RESOLVED_NAME="$CURRENT_NAME"
+          RESOLVED_CODE="$CURRENT_CODE"
+
+          if [ "$REF_TYPE" = "tag" ]; then
+            TAG_VER="${REF_NAME#v}"
+            if [[ "$TAG_VER" =~ ^[0-9]+(\.[0-9]+){1,2}(-[A-Za-z0-9.]+)?$ ]]; then
+              RESOLVED_NAME="$TAG_VER"
+            fi
+          fi
+
+          if [ -n "$VERSION_NAME_OVERRIDE" ]; then
+            if [[ ! "$VERSION_NAME_OVERRIDE" =~ ^[0-9]+(\.[0-9]+){1,2}(-[A-Za-z0-9.]+)?$ ]]; then
+              echo "::error::Invalid version_name_override: $VERSION_NAME_OVERRIDE"
+              exit 1
+            fi
+            RESOLVED_NAME="$VERSION_NAME_OVERRIDE"
+          fi
+
+          if [ -n "$VERSION_CODE_OVERRIDE" ]; then
+            if [[ ! "$VERSION_CODE_OVERRIDE" =~ ^[0-9]+$ ]] || [ "$VERSION_CODE_OVERRIDE" -lt 1 ]; then
+              echo "::error::Invalid version_code_override: $VERSION_CODE_OVERRIDE (must be a positive integer)"
+              exit 1
+            fi
+            RESOLVED_CODE="$VERSION_CODE_OVERRIDE"
+          fi
+
+          if [ "$RESOLVED_CODE" != "$CURRENT_CODE" ]; then
+            sed -i -E "s/(versionCode[[:space:]]*=[[:space:]]*)[0-9]+/\1${RESOLVED_CODE}/" app/build.gradle.kts
+          fi
+          if [ "$RESOLVED_NAME" != "$CURRENT_NAME" ]; then
+            sed -i -E "s/(versionName[[:space:]]*=[[:space:]]*\")[^\"]+(\")/\1${RESOLVED_NAME}\2/" app/build.gradle.kts
+          fi
+
+          echo "Resolved versionName=$RESOLVED_NAME, versionCode=$RESOLVED_CODE"
+          echo "version_name=$RESOLVED_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$RESOLVED_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK & accept licenses
+        uses: android-actions/setup-android@v3
+
+      - name: Ensure required Android SDK licenses
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Ensure debug.keystore exists (for debug unit tests)
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      - name: Restore google-services.json from secret if missing
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+
+      - name: Decode release upload keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/my-upload-key.jks" >> "$GITHUB_ENV"
+
+      - name: Run unit tests before release
+        run: ./gradlew :app:testDebugUnitTest --stacktrace --console=plain
+
+      - name: Build signed Release AAB & APK
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:bundleRelease :app:assembleRelease --stacktrace --console=plain
+
+      - name: Rename release outputs with version
+        run: |
+          VER_NAME="${{ steps.version.outputs.version_name }}"
+          VER_CODE="${{ steps.version.outputs.version_code }}"
+          mkdir -p "$RUNNER_TEMP/release-assets"
+          cp app/build/outputs/bundle/release/app-release.aab \
+            "$RUNNER_TEMP/release-assets/pukurbondhu-v${VER_NAME}-${VER_CODE}.aab"
+          cp app/build/outputs/apk/release/app-release.apk \
+            "$RUNNER_TEMP/release-assets/pukurbondhu-v${VER_NAME}-${VER_CODE}.apk"
+          if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
+            cp app/build/outputs/mapping/release/mapping.txt \
+              "$RUNNER_TEMP/release-assets/mapping-v${VER_NAME}-${VER_CODE}.txt"
+          fi
+          ls -lh "$RUNNER_TEMP/release-assets/"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pukurbondhu-release-v${{ steps.version.outputs.version_name }}-${{ steps.version.outputs.version_code }}
+          path: ${{ runner.temp }}/release-assets/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: পুকুরবন্ধু v${{ steps.version.outputs.version_name }} (${{ steps.version.outputs.version_code }})
+          generate_release_notes: true
+          files: ${{ runner.temp }}/release-assets/*
+
+      - name: Check Google Play Service Account secret
+        id: play_check
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ "$UPLOAD_TO_PLAY" = "true" ] && [ -n "$PLAY_JSON" ]; then
+            printf '%s' "$PLAY_JSON" > "$RUNNER_TEMP/play-service-account.json"
+            echo "can_upload=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "can_upload=false" >> "$GITHUB_OUTPUT"
+            if [ "$UPLOAD_TO_PLAY" = "true" ]; then
+              echo "::warning::PLAY_STORE_SERVICE_ACCOUNT_JSON secret is not set yet. Signed AAB/APK built and saved as artifact; Play Console upload was skipped."
+            fi
+          fi
+
+      - name: Upload AAB to Google Play Console
+        if: steps.play_check.outputs.can_upload == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJson: ${{ runner.temp }}/play-service-account.json
+          packageName: ${{ env.PACKAGE_NAME }}
+          releaseFiles: ${{ runner.temp }}/release-assets/pukurbondhu-v${{ steps.version.outputs.version_name }}-${{ steps.version.outputs.version_code }}.aab
+          mappingFile: ${{ runner.temp }}/release-assets/mapping-v${{ steps.version.outputs.version_name }}-${{ steps.version.outputs.version_code }}.txt
+          track: ${{ env.PLAY_TRACK }}
+          status: ${{ env.RELEASE_STATUS }}
+          whatsNewDirectory: distribution/whatsnew
+
+      - name: Clean up sensitive files
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/my-upload-key.jks" "$RUNNER_TEMP/play-service-account.json"
+
+      - name: Write release summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          PLAY_UPLOADED: ${{ steps.play_check.outputs.can_upload }}
+          WORKER_CONFIGURED: ${{ secrets.WORKER_BASE_URL != '' }}
+        run: |
+          {
+            echo "## PukurBondhu Release Summary"
+            echo "- **Status:** $JOB_STATUS"
+            echo "- **Version:** \`v${{ steps.version.outputs.version_name }}\` (versionCode \`${{ steps.version.outputs.version_code }}\`)"
+            echo "- **Package:** \`$PACKAGE_NAME\`"
+            echo "- **WORKER_BASE_URL configured:** \`$WORKER_CONFIGURED\`"
+            echo "- **Play Console upload attempted:** \`$PLAY_UPLOADED\` (track: \`$PLAY_TRACK\`, status: \`$RELEASE_STATUS\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
